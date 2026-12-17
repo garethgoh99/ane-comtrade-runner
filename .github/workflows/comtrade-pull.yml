@@ -1,0 +1,111 @@
+name: Comtrade pull (daily)
+
+# Runs the UN Comtrade download for the private repo garethgoh99/AnE-data-dashboard.
+# It lives in this public repo because GitHub Actions minutes are free and unlimited on public repos
+# (moved here 13 Dec 2026 after the private repo used up its 2,000 free minutes).
+# The pull script and all data stay in the private repo: this workflow checks out its europe-overhaul
+# branch, runs data/comtrade/comtrade_pull.py from there and commits the data back to it.
+# HS4/HS6 go to the private Hugging Face dataset garethelijahgoh/ane-comtrade, as before.
+#
+# Secrets needed in THIS repo (Settings > Secrets and variables > Actions):
+#   DASHBOARD_TOKEN       fine-grained token: only AnE-data-dashboard, Contents read and write
+#   UN_COMTRADE_PRIMARY   UN Comtrade key (UN_COMTRADE_SECONDARY optional)
+#   HUGGING_FACE_TOKEN    Hugging Face write token
+#
+# Each run also commits last-run.md here: GitHub switches off schedules in public repos
+# after 60 days with no commits, and this keeps the schedule alive.
+
+on:
+  schedule:
+    - cron: "17 0 * * *"   # 00:17 UTC = 08:17 Singapore, just after the daily quota resets
+  workflow_dispatch:
+    inputs:
+      phases:
+        description: "Phases to run, comma-separated (default: all, in order)"
+        default: "hs2_xm,hs2_flows,mirror,hs4,hs6"
+      refresh:
+        description: "Re-pull everything (ignore what's already there)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # only for last-run.md in this repo
+
+concurrency:
+  group: comtrade-pull
+  cancel-in-progress: false   # never cut a day's run short; a second start waits
+
+env:
+  DASHBOARD_REPO: garethgoh99/AnE-data-dashboard
+  DATA_BRANCH: europe-overhaul
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - name: Check out this repo (for last-run.md)
+        uses: actions/checkout@v4
+        with:
+          path: runner
+      - name: Check out the dashboard data branch (private)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.DASHBOARD_REPO }}
+          ref: ${{ env.DATA_BRANCH }}
+          token: ${{ secrets.DASHBOARD_TOKEN }}
+          path: dashboard
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests pandas pyarrow huggingface_hub duckdb
+      - name: Pull Comtrade
+        env:
+          UN_COMTRADE_PRIMARY: ${{ secrets.UN_COMTRADE_PRIMARY }}
+          UN_COMTRADE_SECONDARY: ${{ secrets.UN_COMTRADE_SECONDARY }}
+          HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
+          HF_DATASET: garethelijahgoh/ane-comtrade
+        run: >
+          python data/comtrade/comtrade_pull.py
+          --phases "${{ inputs.phases || 'hs2_xm,hs2_flows,mirror,hs4,hs6' }}"
+          ${{ (github.event_name == 'workflow_dispatch' && inputs.refresh) && '--refresh' || '' }}
+      - name: Data checks (accuracy and consistency, see data/checks/report.md)
+        if: always()
+        continue-on-error: true
+        run: |
+          python data/checks/run_checks.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/checks/report.json data/checks/report.md
+          if ! git diff --cached --quiet; then
+            git commit -q -m "Data checks ($(date -u +%Y-%m-%d))"
+            for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && break; sleep 15; done
+          fi
+          cat data/checks/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f data/comtrade/pull_report.json ]; then
+            echo '### Comtrade pull' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat data/comtrade/pull_report.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Record this run (keeps the schedule alive)
+        if: always()
+        working-directory: runner
+        run: |
+          {
+            echo "# Last Comtrade pull"
+            echo
+            echo "- Finished: $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo "- Result: ${{ job.status }}"
+            echo "- Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > last-run.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add last-run.md
+          git commit -q -m "Last run: $(date -u +%Y-%m-%d)" && git push -q || true
