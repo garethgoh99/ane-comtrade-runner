@@ -1,0 +1,61 @@
+name: HS4 repair and check
+
+# One-off / on demand: completes HS4 files that lost partners when a download was split, then checks all HS4 data
+# (completeness and reciprocal trade). Script and reports live in the private repo; nothing is published here.
+# Its own concurrency group: it commits only the check report, so it can run beside the daily download.
+# Secrets: the same as "Comtrade pull (daily)".
+
+on:
+  workflow_dispatch:
+    inputs:
+      repair:
+        description: "Repair before checking (uses about 25 Comtrade calls)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hs4-repair
+  cancel-in-progress: false
+
+env:
+  DATA_BRANCH: europe-overhaul
+  HF_DATASET: garethelijahgoh/ane-comtrade
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: garethgoh99/AnE-data-dashboard
+          ref: ${{ env.DATA_BRANCH }}
+          token: ${{ secrets.DASHBOARD_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests pandas pyarrow huggingface_hub duckdb
+      - name: Repair HS4
+        if: inputs.repair
+        env:
+          UN_COMTRADE_PRIMARY: ${{ secrets.UN_COMTRADE_PRIMARY }}
+          UN_COMTRADE_SECONDARY: ${{ secrets.UN_COMTRADE_SECONDARY }}
+          HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
+        run: python data/comtrade/comtrade_pull.py --repair-only hs4
+      - name: Check all HS4 data
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
+        run: python data/checks/hs4_checks.py
+      - name: Save the report to the private repo
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/checks/hs4_report.md data/checks/hs4_report.json data/checks/hs4_gaps.csv
+          git commit -q -m "HS4 completeness check ($(date -u +%Y-%m-%d))"
+          git checkout -q -- .
+          for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && break; sleep 15; done
