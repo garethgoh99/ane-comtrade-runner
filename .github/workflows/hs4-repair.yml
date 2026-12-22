@@ -12,6 +12,9 @@ on:
         description: "Repair before checking (uses about 25 Comtrade calls)"
         type: boolean
         default: true
+      refetch:
+        description: "HS4 market-years to download again first, e.g. NLD:2024,2025"
+        default: ""
 
 permissions:
   contents: read
@@ -45,6 +48,14 @@ jobs:
           UN_COMTRADE_SECONDARY: ${{ secrets.UN_COMTRADE_SECONDARY }}
           HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
         run: python data/comtrade/comtrade_pull.py --repair-only hs4
+      - name: Download market-years again
+        if: inputs.refetch != ''
+        env:
+          UN_COMTRADE_PRIMARY: ${{ secrets.UN_COMTRADE_PRIMARY }}
+          UN_COMTRADE_SECONDARY: ${{ secrets.UN_COMTRADE_SECONDARY }}
+          HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
+          REFETCH: ${{ inputs.refetch }}
+        run: python data/comtrade/comtrade_pull.py --refetch "$REFETCH"
       - name: Check all HS4 data
         if: always()
         env:
