@@ -22,7 +22,7 @@ on:
     inputs:
       phases:
         description: "Phases to run, comma-separated (default: all, in order)"
-        default: "hs2_xm,hs2_flows,mirror,hs4,hs6"
+        default: ""   # empty = every phase in the script's own order
       refresh:
         description: "Re-pull everything (ignore what's already there)"
         type: boolean
@@ -70,7 +70,7 @@ jobs:
           HF_DATASET: garethelijahgoh/ane-comtrade
         run: >
           python data/comtrade/comtrade_pull.py
-          --phases "${{ inputs.phases || 'hs2_xm,hs2_flows,mirror,hs4,hs6' }}"
+          ${{ inputs.phases && format('--phases "{0}"', inputs.phases) || '' }}
           ${{ (github.event_name == 'workflow_dispatch' && inputs.refresh) && '--refresh' || '' }}
       - name: Data checks (accuracy and consistency, see data/checks/report.md)
         if: always()
