@@ -1,0 +1,55 @@
+name: Services trade (WTO)
+
+# Downloads services trade for the private dashboard: OECD-WTO BaTIS and the WTO annual services totals, only from
+# www.wto.org and stats.wto.org. The script and the results live in the private repo / private storage.
+# No Comtrade quota is used. Secrets: DASHBOARD_TOKEN, HUGGING_FACE_TOKEN (as in "Comtrade pull (daily)").
+
+on:
+  schedule:
+    - cron: "43 3 5 * *"    # 5th of each month: only rebuilds when the WTO has published a new edition
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "pull, or inspect (prints the structure of the files, saves nothing)"
+        default: "pull"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: services-pull
+  cancel-in-progress: false
+
+env:
+  DATA_BRANCH: europe-overhaul
+  HF_DATASET: garethelijahgoh/ane-comtrade
+
+jobs:
+  services:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: garethgoh99/AnE-data-dashboard
+          ref: ${{ env.DATA_BRANCH }}
+          token: ${{ secrets.DASHBOARD_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests pandas pyarrow duckdb openpyxl huggingface_hub
+      - name: Services data
+        env:
+          HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
+          MODE: ${{ inputs.mode || 'pull' }}
+        run: python data/services/services_pull.py --mode "$MODE"
+      - name: Save to the private repo
+        if: (inputs.mode || 'pull') == 'pull'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/services
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Services trade: BaTIS and WTO totals ($(date -u +%Y-%m-%d))"
+          for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && exit 0; sleep 15; done
+          exit 1
