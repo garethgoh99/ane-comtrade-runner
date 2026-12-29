@@ -59,6 +59,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             python data/comtrade/latest_pull.py --max-calls 150
             python data/comtrade/latest_pull.py --detail --max-calls 500
+            timeout 90m python data/comtrade/eurostat_fill.py --detail || true   # EU markets without months on Comtrade; no Comtrade calls
           else
             python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY" $DETAIL
           fi

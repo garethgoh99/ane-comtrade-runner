@@ -71,6 +71,7 @@ jobs:
         run: |
           python data/comtrade/latest_pull.py --max-calls 80 || true
           python data/comtrade/latest_pull.py --detail --max-calls 150 || true
+          timeout 90m python data/comtrade/eurostat_fill.py --detail || true   # EU markets without months on Comtrade; no Comtrade calls
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A data/comtrade/latest
