@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DATA_BRANCH: europe-overhaul
+  DATA_BRANCH: main
 
 jobs:
   latest:
@@ -74,6 +74,9 @@ jobs:
           git checkout -q -- .
           for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && exit 0; sleep 15; done
           exit 1
+      - name: Keep the live app's branch the same as main
+        if: always()
+        run: git fetch -q origin "$DATA_BRANCH" && git push -q origin FETCH_HEAD:refs/heads/europe-overhaul
       - name: When finished, switch the daily download back on
         if: always() && github.event_name == 'schedule'
         env:

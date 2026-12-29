@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DATA_BRANCH: europe-overhaul
+  DATA_BRANCH: main
   HF_DATASET: garethelijahgoh/ane-comtrade
 
 jobs:
@@ -84,3 +84,6 @@ jobs:
           git commit -q -m "HS4 completeness check ($(date -u +%Y-%m-%d))${REFETCH:+; HS2 downloaded again: $REFETCH}"
           git checkout -q -- .
           for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && break; sleep 15; done
+      - name: Keep the live app's branch the same as main
+        if: always()
+        run: git fetch -q origin "$DATA_BRANCH" && git push -q origin FETCH_HEAD:refs/heads/europe-overhaul

@@ -3,7 +3,7 @@ name: Comtrade pull (daily)
 # Runs the UN Comtrade download for the private repo garethgoh99/AnE-data-dashboard.
 # It lives in this public repo because GitHub Actions minutes are free and unlimited on public repos
 # (moved here 13 Dec 2026 after the private repo used up its 2,000 free minutes).
-# The pull script and all data stay in the private repo: this workflow checks out its europe-overhaul
+# The pull script and all data stay in the private repo: this workflow checks out its main
 # branch, runs data/comtrade/comtrade_pull.py from there and commits the data back to it.
 # HS4/HS6 go to the private Hugging Face dataset garethelijahgoh/ane-comtrade, as before.
 #
@@ -37,7 +37,7 @@ concurrency:
 
 env:
   DASHBOARD_REPO: garethgoh99/AnE-data-dashboard
-  DATA_BRANCH: europe-overhaul
+  DATA_BRANCH: main
 
 jobs:
   pull:
@@ -126,3 +126,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add last-run.md
           git commit -q -m "Last run: $(date -u +%Y-%m-%d)" && git push -q || true
+      - name: Keep the live app's branch the same as main
+        if: always()
+        run: git fetch -q origin "$DATA_BRANCH" && git push -q origin FETCH_HEAD:refs/heads/europe-overhaul
