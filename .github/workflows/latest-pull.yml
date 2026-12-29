@@ -6,7 +6,12 @@ name: 2026 so far (temporary)
 # may run beside it. All share 500 calls a day; --max-calls limits this one's part.
 # Secrets: the same as "Comtrade pull (daily)". Delete this file when annual 2026 data is in.
 
+# From 29 Dec 2026 it also runs every day, IN PLACE OF "Comtrade pull (daily)" (paused at Gareth's request), until every market
+# has 12 months at 2, 4 and 6 digits. It then switches the daily download back on and itself off; at the latest on 10 Jan 2027.
+
 on:
+  schedule:
+    - cron: "17 0 * * *"
   workflow_dispatch:
     inputs:
       max_calls:
@@ -17,12 +22,13 @@ on:
         default: ""
 
       detail:
-        description: "Newest month only, at 2, 4 and 6 digits (instead of 12 months at 2 digits)"
+        description: "12 months at 2, 4 and 6 digits (instead of 2 digits only)"
         type: boolean
         default: false
 
 permissions:
   contents: read
+  actions: write   # to switch the daily download back on when finished
 
 concurrency:
   group: ${{ inputs.detail && 'latest-detail' || 'comtrade-pull' }}
@@ -34,7 +40,7 @@ env:
 jobs:
   latest:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,13 +54,20 @@ jobs:
       - name: Download
         env:
           UN_COMTRADE_PRIMARY: ${{ secrets.UN_COMTRADE_PRIMARY }}
-          MAX_CALLS: ${{ inputs.max_calls }}
+          MAX_CALLS: ${{ inputs.max_calls || '500' }}
           ONLY: ${{ inputs.only }}
           DETAIL: ${{ inputs.detail && '--detail' || '' }}
           HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
           HF_DATASET: garethelijahgoh/ane-comtrade
-        run: python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY" $DETAIL
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python data/comtrade/latest_pull.py --pending-only --max-calls 300
+            python data/comtrade/latest_pull.py --detail --max-calls 500
+          else
+            python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY" $DETAIL
+          fi
       - name: Save to the private repo
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -64,3 +77,14 @@ jobs:
           git checkout -q -- .
           for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && exit 0; sleep 15; done
           exit 1
+      - name: When finished, switch the daily download back on
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          done=$(python -c "import json;print(json.load(open('data/comtrade/latest/detail.json')).get('complete', False))" || echo False)
+          echo "complete: $done"
+          if [ "$done" = True ] || [ "$(date -u +%Y%m%d)" -ge 20270110 ]; then
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/comtrade-pull.yml/enable"
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/latest-pull.yml/disable"
+          fi
