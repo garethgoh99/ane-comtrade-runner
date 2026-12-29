@@ -15,6 +15,11 @@ on:
         description: "Only these markets, e.g. DEU,FRA (empty = all)"
         default: ""
 
+      detail:
+        description: "Newest month only, at 2, 4 and 6 digits (instead of 12 months at 2 digits)"
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -38,13 +43,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q requests pandas pyarrow
+      - run: pip install -q requests pandas pyarrow huggingface_hub
       - name: Download
         env:
           UN_COMTRADE_PRIMARY: ${{ secrets.UN_COMTRADE_PRIMARY }}
           MAX_CALLS: ${{ inputs.max_calls }}
           ONLY: ${{ inputs.only }}
-        run: python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY"
+          DETAIL: ${{ inputs.detail && '--detail' || '' }}
+          HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
+          HF_DATASET: garethelijahgoh/ane-comtrade
+        run: python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY" $DETAIL
       - name: Save to the private repo
         run: |
           git config user.name "github-actions[bot]"
