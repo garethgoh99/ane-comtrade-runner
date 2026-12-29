@@ -1,0 +1,57 @@
+name: 2026 so far (temporary)
+
+# TEMPORARY (29 Dec 2026): monthly 2026 trade data, until countries publish annual 2026 figures. On demand only.
+# Script and data live in the private repo (data/comtrade/latest_pull.py, data/comtrade/latest/).
+# Same concurrency group as the daily download, so the two never run at once; --max-calls leaves it part of the daily quota.
+# Secrets: the same as "Comtrade pull (daily)". Delete this file when annual 2026 data is in.
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_calls:
+        description: "Most Comtrade calls to use (500 a day, shared with the daily download)"
+        default: "300"
+      only:
+        description: "Only these markets, e.g. DEU,FRA (empty = all)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comtrade-pull
+  cancel-in-progress: false
+
+env:
+  DATA_BRANCH: europe-overhaul
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: garethgoh99/AnE-data-dashboard
+          ref: ${{ env.DATA_BRANCH }}
+          token: ${{ secrets.DASHBOARD_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests pandas pyarrow
+      - name: Download
+        env:
+          UN_COMTRADE_PRIMARY: ${{ secrets.UN_COMTRADE_PRIMARY }}
+          MAX_CALLS: ${{ inputs.max_calls }}
+          ONLY: ${{ inputs.only }}
+        run: python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY"
+      - name: Save to the private repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/comtrade/latest
+          git diff --cached --quiet && exit 0
+          git commit -q -m "2026 so far, monthly Comtrade ($(date -u +%Y-%m-%d))"
+          git checkout -q -- .
+          for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && exit 0; sleep 15; done
+          exit 1
