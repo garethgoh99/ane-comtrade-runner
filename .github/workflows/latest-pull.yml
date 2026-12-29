@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q requests pandas pyarrow huggingface_hub duckdb
+      - run: pip install -q requests pandas pyarrow huggingface_hub
       - name: Download
         env:
           UN_COMTRADE_PRIMARY: ${{ secrets.UN_COMTRADE_PRIMARY }}
@@ -60,7 +60,6 @@ jobs:
             python data/comtrade/latest_pull.py --max-calls 150
             python data/comtrade/latest_pull.py --detail --max-calls 500
             timeout 90m python data/comtrade/eurostat_fill.py --detail || true   # EU markets without months on Comtrade; no Comtrade calls
-            timeout 40m python data/comtrade/topics_build.py || true   # news topics from the 6-digit data; only markets that changed
           else
             python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY" $DETAIL
           fi
@@ -69,7 +68,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A data/comtrade/latest data/comtrade/topics
+          git add -A data/comtrade/latest
           git diff --cached --quiet && exit 0
           git commit -q -m "Latest 12 months, monthly Comtrade ($(date -u +%Y-%m-%d))"
           git checkout -q -- .
