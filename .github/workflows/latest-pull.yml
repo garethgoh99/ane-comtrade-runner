@@ -2,7 +2,8 @@ name: 2026 so far (temporary)
 
 # TEMPORARY (29 Dec 2026): monthly 2026 trade data, until countries publish annual 2026 figures. On demand only.
 # Script and data live in the private repo (data/comtrade/latest_pull.py, data/comtrade/latest/).
-# Same concurrency group as the daily download, so the two never run at once; --max-calls leaves it part of the daily quota.
+# Queues with the daily download (same concurrency group), except the newest-month run (detail), which writes other files and
+# may run beside it. All share 500 calls a day; --max-calls limits this one's part.
 # Secrets: the same as "Comtrade pull (daily)". Delete this file when annual 2026 data is in.
 
 on:
@@ -24,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: comtrade-pull
+  group: ${{ inputs.detail && 'latest-detail' || 'comtrade-pull' }}
   cancel-in-progress: false
 
 env:
