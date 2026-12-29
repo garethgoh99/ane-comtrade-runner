@@ -1,0 +1,18 @@
+name: One-off - news topics, first build
+on:
+  push:
+    branches: [tmp-topics]
+permissions: {contents: read}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: garethgoh99/AnE-data-dashboard, ref: topics-build, token: "${{ secrets.DASHBOARD_TOKEN }}"}
+      - run: pip install -q pandas pyarrow duckdb huggingface_hub
+      - run: python data/comtrade/topics_build.py
+        env: {HF_TOKEN: "${{ secrets.HUGGING_FACE_TOKEN }}", HF_DATASET: garethelijahgoh/ane-comtrade}
+      - run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/comtrade/topics data/comtrade/latest/topics; git commit -q -m "News topics: first build"; git push -q origin HEAD:topics-build
