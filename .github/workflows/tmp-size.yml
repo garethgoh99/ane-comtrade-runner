@@ -1,0 +1,24 @@
+name: One-off - size of the Hugging Face data
+on:
+  push:
+    branches: [tmp-size]
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HUGGING_FACE_TOKEN }}
+        run: |
+          python - <<'P'
+          import os, collections
+          from huggingface_hub import HfApi
+          n, b = collections.Counter(), collections.Counter()
+          for f in HfApi(token=os.environ["HF_TOKEN"]).list_repo_tree("garethelijahgoh/ane-comtrade", repo_type="dataset", recursive=True):
+              if getattr(f, "size", None) is not None:
+                  k = f.path.split("/")[0]; n[k] += 1; b[k] += f.size
+          for k in sorted(b): print("SIZE", k, n[k], "files", round(b[k] / 1e9, 3), "GB")
+          print("SIZE total", sum(n.values()), "files", round(sum(b.values()) / 1e9, 2), "GB")
+          P
