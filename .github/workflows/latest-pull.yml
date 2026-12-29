@@ -1,13 +1,9 @@
-name: 2026 so far (temporary)
+name: Latest 12 months first (temporary)
 
-# TEMPORARY (29 Dec 2026): monthly 2026 trade data, until countries publish annual 2026 figures. On demand only.
-# Script and data live in the private repo (data/comtrade/latest_pull.py, data/comtrade/latest/).
-# Queues with the daily download (same concurrency group), except the newest-month run (detail), which writes other files and
-# may run beside it. All share 500 calls a day; --max-calls limits this one's part.
-# Secrets: the same as "Comtrade pull (daily)". Delete this file when annual 2026 data is in.
-
-# From 29 Dec 2026 it also runs every day, IN PLACE OF "Comtrade pull (daily)" (paused at Gareth's request), until every market
-# has 12 months at 2, 4 and 6 digits. It then switches the daily download back on and itself off; at the latest on 10 Jan 2027.
+# TEMPORARY (29 Dec 2026): runs every day IN PLACE OF "Comtrade pull (daily)" (paused at Gareth's request) until every market has
+# its latest 12 months of trade at 2, 4 and 6 digits. It then switches the daily download back on (which keeps the latest 12
+# months up to date from then on, see its first step) and itself off; at the latest on 10 Jan 2027. Then delete this file.
+# Script and data live in the private repo (data/comtrade/latest_pull.py). Secrets: the same as "Comtrade pull (daily)".
 
 on:
   schedule:
@@ -61,7 +57,7 @@ jobs:
           HF_DATASET: garethelijahgoh/ane-comtrade
         run: |
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            python data/comtrade/latest_pull.py --pending-only --max-calls 300
+            python data/comtrade/latest_pull.py --max-calls 150
             python data/comtrade/latest_pull.py --detail --max-calls 500
           else
             python data/comtrade/latest_pull.py --max-calls "$MAX_CALLS" --only "$ONLY" $DETAIL
@@ -71,9 +67,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/comtrade/latest
+          git add -A data/comtrade/latest
           git diff --cached --quiet && exit 0
-          git commit -q -m "2026 so far, monthly Comtrade ($(date -u +%Y-%m-%d))"
+          git commit -q -m "Latest 12 months, monthly Comtrade ($(date -u +%Y-%m-%d))"
           git checkout -q -- .
           for i in 1 2 3; do git pull -q --rebase origin "$DATA_BRANCH" && git push -q origin "HEAD:$DATA_BRANCH" && exit 0; sleep 15; done
           exit 1
